@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { api, getUser } from '../../lib/api'
-import { AUDIT_ACTIONS, AUDIT_LABEL } from '../../lib/api'
+import { AUDIT_ACTIONS, AUDIT_LABEL } from '../../lib/auditLabels'
 import type { AuditLog, ListResponse, Report } from '../../lib/api'
 import { Pager } from '../../components/Pager'
 

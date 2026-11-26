@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { api, AUDIT_ACTIONS, AUDIT_LABEL } from '../../lib/api'
+import { api } from '../../lib/api'
+import { AUDIT_ACTIONS, AUDIT_LABEL } from '../../lib/auditLabels'
 import type { AuditLog, ListResponse } from '../../lib/api'
 
 const AUDIT_PAGE = 20
