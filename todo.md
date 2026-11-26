@@ -7,7 +7,7 @@
 - [ ] 【BLOCKED·需真实 Stripe 凭据 sk_test_*/whsec_*】D24 生产环境端到端支付验收：代码面已交付并勾行（见已交付区），凭据到位后做真实 PaymentIntent + webhook 签名握手验收（2026-11-21 解封时另立）
 
 ## 待清（新账基线 2026-11-21）
-- [ ] LAY-002 [P2] 拆分 `internal/marketplace/service.go`（680 行）：入圈费状态机（StartAdmissionCharge / ConfirmAdmission / 辅助函数）下沉独立 `gate.go`，Service 仅留目录 + join-request 生命周期；行为不变
+- [x] LAY-002 [P2] 拆分 `internal/marketplace/service.go`（680 行）：入圈费状态机（start / confirm / rejectWhileCharging / methods / auditCharge + shareEstimate 系）下沉独立 `gate.go`（386 行，`chargeGate` 边界，onDecided 回调保留通知文案于请求生命周期侧），Service 瘦身至 354 行仅留目录 + join-request + 委托面；`Methods()` 无外部调用面随之下沉；行为不变 — 176002d，go test -race ./... 26 包全绿 0 FAIL 0 SKIP（docker 在，testcontainers 实跑）
 - [ ] LAY-003 [P2] `internal/audit` 读门面（`service.go`）与写入 helper（`record.go`）分属不同调用面：明确边界命名/包结构，不触碰审计语义
 - [ ] LAY-004 [P2] `apps/web/src/lib/api.ts` 传输层与中文审计标签 UI 字典分离：字典迁出到独立模块，API helper 只留传输 + 会话 + 类型
 - [ ] LAY-005 [P2] `internal/marketplace/service.go` 同包内拆路由面板后评估：圈详情页子域下沉组件/hooks（如尚未随 LAY-001 完成，补齐）
