@@ -1,3 +1,6 @@
+// Read facade: the owner/admin read surface over the store. Writes
+// never go through here — they are in-transaction instrumentation in
+// write.go, called by the domain modules themselves.
 package audit
 
 import (
@@ -19,12 +22,21 @@ func NewService(db *gorm.DB) *Service {
 	return &Service{store: NewStore(db)}
 }
 
+// validAction checks an optional ?action= filter against the known
+// action list.
+func validAction(action string) error {
+	if action != "" && !Actions[action] {
+		return api.Validation("invalid filter",
+			api.Detail{Field: "action", Message: "unknown audit action"})
+	}
+	return nil
+}
+
 // ListForSubscription returns the subscription's audit trail. Only the
 // subscription owner may read it.
 func (s *Service) ListForSubscription(ctx context.Context, actor *user.User, subscriptionID, action string, page api.Page) ([]Entry, int64, error) {
-	if action != "" && !Actions[action] {
-		return nil, 0, api.Validation("invalid filter",
-			api.Detail{Field: "action", Message: "unknown audit action"})
+	if err := validAction(action); err != nil {
+		return nil, 0, err
 	}
 	owner, err := s.store.SubscriptionOwner(ctx, subscriptionID)
 	if err != nil {
@@ -42,9 +54,8 @@ func (s *Service) ListForSubscription(ctx context.Context, actor *user.User, sub
 // ListForCoterie returns the coterie's audit trail. Only the owner of
 // the subscription the coterie belongs to may read it.
 func (s *Service) ListForCoterie(ctx context.Context, actor *user.User, coterieID, action string, page api.Page) ([]Entry, int64, error) {
-	if action != "" && !Actions[action] {
-		return nil, 0, api.Validation("invalid filter",
-			api.Detail{Field: "action", Message: "unknown audit action"})
+	if err := validAction(action); err != nil {
+		return nil, 0, err
 	}
 	owner, err := s.store.CoterieOwner(ctx, coterieID)
 	if err != nil {
@@ -63,9 +74,8 @@ func (s *Service) ListForCoterie(ctx context.Context, actor *user.User, coterieI
 // across subscriptions and coteries. The admin gate itself lives on
 // the route middleware.
 func (s *Service) ListAll(ctx context.Context, action, actorID, coterieID, subscriptionID string, page api.Page) ([]Entry, int64, error) {
-	if action != "" && !Actions[action] {
-		return nil, 0, api.Validation("invalid filter",
-			api.Detail{Field: "action", Message: "unknown audit action"})
+	if err := validAction(action); err != nil {
+		return nil, 0, err
 	}
 	return s.store.ListAll(ctx, action, actorID, coterieID, subscriptionID, page)
 }

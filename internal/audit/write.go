@@ -1,3 +1,7 @@
+// Write surface: Input and Record are the in-transaction
+// instrumentation domain modules call directly — an entry joins the
+// caller's transaction so a failed audit write rolls the mutation back
+// (D17). The permission-checked read facade lives in read.go.
 package audit
 
 import (
