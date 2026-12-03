@@ -6,7 +6,7 @@
 
 - [x] AUDIT-IRON [P1] 全局铁律①注释语言 FAIL:5 个文件,9 行中文/混排注释(2026-12-03 对抗审查,发现 ①)— 5961b02，全仓注释普查复扫 0 CJK 命中；go test ./internal/coterie ok + web tsc 0 错 / vitest 48/48 / vite build 绿
 
-- [ ] AUDIT-P2-1 [P2] 公开目录(provider/product)写面完全无属主/无角色控制
+- [x] AUDIT-P2-1 [P2] 公开目录(provider/product)写面完全无属主/无角色控制 — beddfc5，写面挂 RequireAdmin(D26)：provider/product http 写路由改 requireAdmin、app 复用 audit 的 admin 中间件；测试全链改种子用户先提权(testsupport.PromoteAdmin)；非管理员 403 断言入 provider/http_test 与 smoke；api.md/design.md/README(中英)口径对齐设计 §5.4；go test ./... 26 包全绿 0 FAIL 0 SKIP + smoke 131 ok 全程 PASS（含管理员目录写面）
 
 - [ ] AUDIT-P3-1 [P3] usage 配额执行的加锁不对称
 
