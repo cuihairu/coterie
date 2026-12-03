@@ -2,15 +2,15 @@
 
 ## 对抗审查发现(2026-12-03)
 
-> 2026-12-03 外部对抗审查(只读,结论:需返工)。逐条带 file:line 证据;报告在旗舰 scratch `audit-reports/coterie.md`。
+> 2026-12-03 外部对抗审查(只读,结论:需返工)。逐条带 file:line 证据;报告在旗舰 scratch `audit-reports/coterie.md`。本区 4 条已闭环(2026-12-03:P1 注释普查 5961b02 / P2-1 目录写面管理员化 beddfc5 / P3-1 usage 配额行锁 9b8cb05 / P3-2 例外清单 63e27d5)。
 
 - [x] AUDIT-IRON [P1] 全局铁律①注释语言 FAIL:5 个文件,9 行中文/混排注释(2026-12-03 对抗审查,发现 ①)— 5961b02，全仓注释普查复扫 0 CJK 命中；go test ./internal/coterie ok + web tsc 0 错 / vitest 48/48 / vite build 绿
 
 - [x] AUDIT-P2-1 [P2] 公开目录(provider/product)写面完全无属主/无角色控制 — beddfc5，写面挂 RequireAdmin(D26)：provider/product http 写路由改 requireAdmin、app 复用 audit 的 admin 中间件；测试全链改种子用户先提权(testsupport.PromoteAdmin)；非管理员 403 断言入 provider/http_test 与 smoke；api.md/design.md/README(中英)口径对齐设计 §5.4；go test ./... 26 包全绿 0 FAIL 0 SKIP + smoke 131 ok 全程 PASS（含管理员目录写面）
 
-- [ ] AUDIT-P3-1 [P3] usage 配额执行的加锁不对称
+- [x] AUDIT-P3-1 [P3] usage 配额执行的加锁不对称 — 9b8cb05，enforceUsageLimit 先锁 member 行（FOR UPDATE，同 SeatForUpdate 模式）、enforceQuotaLimit 先锁 subscription 行并从锁行重读 policy；并发回归测试钉死「超限对写恰好一 201 一 409」（去锁复跑确认测试有牙），go test ./... 26 包全绿 0 FAIL 0 SKIP + golangci-lint 0 issues
 
-- [ ] AUDIT-P3-2 [P3] README 公开路由例外清单漏了两个 webhook 端点
+- [x] AUDIT-P3-2 [P3] README 公开路由例外清单漏了两个 webhook 端点 — 63e27d5，README/README.zh 鉴权段落补上两个签名鉴权的渠道 webhook（`POST /api/v1/payments/webhooks/{method}`、`POST /api/v1/marketplace/webhooks/{method}`，唯一鉴权为渠道签名、不挂会话）；design.md §6.1「Public endpoints」中英两行同一清单同步补全（该表同漏，口径一致）
 
 > 需求清单：一条一句。完成项保留一行证据（commit + 测试数）。
 > 新账起始 2026-11-21（用户令「解封D24并另立新账」）；旧账封存于 docs/review/todo-ledger-archive-20261121.md。
