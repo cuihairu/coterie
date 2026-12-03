@@ -3,6 +3,7 @@ package usage_test
 import (
 	"fmt"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -465,6 +466,117 @@ func TestQuotaLimitTotal(t *testing.T) {
 	if code, body := record(t, client, base, tok, subID,
 		fmt.Sprintf(`{"member_id":%q,"amount":"5000","unit":"credits","recorded_at":%q}`, m.MemberID, now.AddDate(0, 0, 8).Format("2006-01-02")+"T10:00:00Z")); code != http.StatusCreated {
 		t.Fatalf("uncovered window: status = %d: %v", code, body)
+	}
+}
+
+// countStatuses tallies how many collected codes each status has.
+func countStatuses(codes []int) map[int]int {
+	out := map[int]int{}
+	for _, c := range codes {
+		out[c]++
+	}
+	return out
+}
+
+// postConcurrently fires the same payload n times at once and collects
+// the status codes. A start gate lines the goroutines up so the writes
+// overlap inside the enforcement window — without the serialization
+// lock both would read the same pre-insert sum and both land.
+func postConcurrently(t *testing.T, client *http.Client, base, tok, subID string, payloads []string) []int {
+	t.Helper()
+	gate := make(chan struct{})
+	codes := make([]int, len(payloads))
+	var wg sync.WaitGroup
+	for i, p := range payloads {
+		wg.Add(1)
+		go func(i int, p string) {
+			defer wg.Done()
+			<-gate
+			code, _ := record(t, client, base, tok, subID, p)
+			codes[i] = code
+		}(i, p)
+	}
+	close(gate)
+	wg.Wait()
+	return codes
+}
+
+// TestUsageLimitConcurrentWrites pins the member-row serialization the
+// per-member cap runs under: two writes that together pass the cap fire
+// at once, and exactly one settles. Without the lock both read the
+// same pre-insert sum and both succeed, landing 120 against a 100 cap.
+func TestUsageLimitConcurrentWrites(t *testing.T) {
+	db := testsupport.NewDB(t)
+	srv := testsupport.NewServer(t, db)
+	client, base := srv.Client(), srv.URL
+	tok, _, subID, _, joined := testsupport.SeedCircle(t, client, base, "use-race", "10.00", 2, 1, 1)
+	m := joined[0]
+
+	code, body := testsupport.DoAuthJSON(t, client, http.MethodPatch,
+		base+recordsPath+"/"+subID,
+		`{"sharing_policy":{"mode":"quota","usage_limit":{"unit":"credits","per_period":"100"}}}`, tok)
+	if code != http.StatusOK {
+		t.Fatalf("set policy: status = %d: %v", code, body)
+	}
+	now := time.Now().UTC().Truncate(24 * time.Hour)
+	openPeriodForUsage(t, client, base, tok, subID,
+		now.AddDate(0, -1, 0).Format("2006-01-02"),
+		now.AddDate(0, 0, 7).Format("2006-01-02"))
+
+	payload := fmt.Sprintf(`{"member_id":%q,"amount":"60","unit":"credits"}`, m.MemberID)
+	got := countStatuses(postConcurrently(t, client, base, tok, subID, []string{payload, payload}))
+	if got[http.StatusCreated] != 1 || got[http.StatusConflict] != 1 {
+		t.Fatalf("concurrent over-cap writes = %v, want exactly one 201 and one 409", got)
+	}
+}
+
+// TestQuotaLimitConcurrentWrites pins the subscription-row
+// serialization the subscription-wide cap runs under: two members'
+// writes that together pass the shared budget fire at once, and
+// exactly one settles.
+func TestQuotaLimitConcurrentWrites(t *testing.T) {
+	db := testsupport.NewDB(t)
+	srv := testsupport.NewServer(t, db)
+	client, base := srv.Client(), srv.URL
+	tok, _, subID, coterieID, joined := testsupport.SeedCircle(t, client, base, "use-qrace", "10.00", 2, 1, 1)
+	m := joined[0]
+
+	code, body := testsupport.DoAuthJSON(t, client, http.MethodPatch,
+		base+recordsPath+"/"+subID,
+		`{"sharing_policy":{"mode":"quota","quota_limit":{"unit":"credits","per_period":"100"}}}`, tok)
+	if code != http.StatusOK {
+		t.Fatalf("set policy: status = %d: %v", code, body)
+	}
+	now := time.Now().UTC().Truncate(24 * time.Hour)
+	openPeriodForUsage(t, client, base, tok, subID,
+		now.AddDate(0, -1, 0).Format("2006-01-02"),
+		now.AddDate(0, 0, 7).Format("2006-01-02"))
+
+	// The budget pools every member, so the two writers use two
+	// different member rows — only the subscription-row lock they
+	// share can serialize them.
+	code, mems := testsupport.DoAuthJSON(t, client, http.MethodGet,
+		base+"/api/v1/coteries/"+coterieID+"/members", "", tok)
+	if code != http.StatusOK {
+		t.Fatalf("list members: status = %d: %v", code, mems)
+	}
+	var ownerMember string
+	for _, it := range mems["items"].([]any) {
+		mm := it.(map[string]any)
+		if role, _ := mm["role"].(string); role == "owner" {
+			ownerMember, _ = mm["id"].(string)
+		}
+	}
+	if ownerMember == "" || ownerMember == m.MemberID {
+		t.Fatalf("owner member row = %q", ownerMember)
+	}
+
+	got := countStatuses(postConcurrently(t, client, base, tok, subID, []string{
+		fmt.Sprintf(`{"member_id":%q,"amount":"60","unit":"credits"}`, m.MemberID),
+		fmt.Sprintf(`{"member_id":%q,"amount":"60","unit":"credits"}`, ownerMember),
+	}))
+	if got[http.StatusCreated] != 1 || got[http.StatusConflict] != 1 {
+		t.Fatalf("concurrent over-budget writes = %v, want exactly one 201 and one 409", got)
 	}
 }
 

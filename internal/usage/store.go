@@ -94,6 +94,40 @@ func (s *Store) SeatForUpdate(ctx context.Context, id string) (*seat.Seat, error
 	return &st, nil
 }
 
+// SubscriptionForUpdate loads the subscription with a row lock — the
+// serialization point for the subscription-wide quota sum, so two
+// concurrent writers cannot both read the same pre-insert total.
+func (s *Store) SubscriptionForUpdate(ctx context.Context, id string) (*subscription.Subscription, error) {
+	var sub subscription.Subscription
+	err := s.db.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		First(&sub, "id = ?", id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &sub, nil
+}
+
+// MemberForUpdate takes the row lock on one subscription's member —
+// the serialization point for the per-member usage sum. It reports
+// whether the member is still an active member of the subscription's
+// coterie (the same judgment ActiveMember makes, under the lock).
+func (s *Store) MemberForUpdate(ctx context.Context, subscriptionID, memberID string) (bool, error) {
+	var ids []string
+	err := s.db.WithContext(ctx).
+		Table("members m").
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Joins("JOIN coteries c ON c.id = m.coterie_id").
+		Where("c.subscription_id = ? AND m.id = ? AND m.status = ? AND m.left_at IS NULL",
+			subscriptionID, memberID, "active").
+		Limit(1).
+		Pluck("m.id", &ids).Error
+	return len(ids) > 0, err
+}
+
 // Create inserts the usage record.
 func (s *Store) Create(ctx context.Context, r *UsageRecord) error {
 	return s.db.WithContext(ctx).Create(r).Error

@@ -185,7 +185,9 @@ func (s *Service) Create(ctx context.Context, actor *user.User, subscriptionID s
 // must stay within per_period. Judging the new sum rather than the
 // increment lets negative corrections through naturally. A record the
 // window doesn't cover, or a unit the cap doesn't name, is not
-// constrained. All comparisons run on 1e4-scaled integers.
+// constrained. All comparisons run on 1e4-scaled integers. The member
+// row is locked first so concurrent writers for the same member are
+// serialized on the sum (the same pattern the seat quota uses).
 func (s *Service) enforceUsageLimit(ctx context.Context, store *Store, sub *subscription.Subscription, memberID, unit, amount string, recordedAt time.Time) error {
 	var policy struct {
 		UsageLimit *struct {
@@ -203,6 +205,13 @@ func (s *Service) enforceUsageLimit(ctx context.Context, store *Store, sub *subs
 	limit, ok := scaled(lim.PerPeriod)
 	if !ok {
 		return nil // policy structure is validated at write time; never block on a malformed value
+	}
+	active, err := store.MemberForUpdate(ctx, sub.ID, memberID)
+	if err != nil {
+		return err
+	}
+	if !active {
+		return nil // the member left mid-transaction; the cap has nobody to constrain
 	}
 	window, err := store.PeriodCovering(ctx, sub.ID, recordedAt)
 	if err != nil {
@@ -229,15 +238,25 @@ func (s *Service) enforceUsageLimit(ctx context.Context, store *Store, sub *subs
 // per billing period, per unit, the subscription-wide post-write ledger
 // sum — every member combined — must stay within per_period. Same
 // judgment basis as D21: the new sum, so corrections pass naturally;
-// uncovered windows and other units are unconstrained.
+// uncovered windows and other units are unconstrained. The subscription
+// row is locked first (and the policy re-read from it) so concurrent
+// writers for the whole subscription are serialized on the sum — the
+// same pattern the seat quota uses.
 func (s *Service) enforceQuotaLimit(ctx context.Context, store *Store, sub *subscription.Subscription, unit, amount string, recordedAt time.Time) error {
+	locked, err := store.SubscriptionForUpdate(ctx, sub.ID)
+	if err != nil {
+		return err
+	}
+	if locked == nil {
+		return nil // the subscription vanished mid-transaction; nothing to constrain
+	}
 	var policy struct {
 		QuotaLimit *struct {
 			Unit      string `json:"unit"`
 			PerPeriod string `json:"per_period"`
 		} `json:"quota_limit"`
 	}
-	if err := json.Unmarshal(sub.SharingPolicy, &policy); err != nil || policy.QuotaLimit == nil {
+	if err := json.Unmarshal(locked.SharingPolicy, &policy); err != nil || policy.QuotaLimit == nil {
 		return nil
 	}
 	lim := policy.QuotaLimit
