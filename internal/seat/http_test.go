@@ -13,8 +13,10 @@ import (
 
 // seedSubscription creates provider → product → subscription through the
 // API with the authenticated user as owner and returns the subscription id.
-func seedSubscription(t *testing.T, client *http.Client, base, tag, tok, ownerUserID string, maxSeats int) string {
+func seedSubscription(t *testing.T, db *gorm.DB, client *http.Client, base, tag, tok, ownerUserID string, maxSeats int) string {
 	t.Helper()
+	// The catalog legs need the platform admin role (design §5.4).
+	testsupport.PromoteAdmin(t, db, ownerUserID)
 	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, base+"/api/v1/providers",
 		fmt.Sprintf(`{"slug":"seat-%s","name":"Seat Provider %s","category":"video"}`, tag, tag), tok)
 	if code != http.StatusCreated {
@@ -64,7 +66,7 @@ func TestSeatProvisionAndList(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, ownerID := testsupport.RegisterAndLogin(t, client, srv.URL, "seat-prov")
-	subID := seedSubscription(t, client, srv.URL, "prov", tok, ownerID, 3)
+	subID := seedSubscription(t, db, client, srv.URL, "prov", tok, ownerID, 3)
 
 	// count 0 → 422.
 	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost,
@@ -111,7 +113,7 @@ func TestSeatAssignRelease(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, ownerID := testsupport.RegisterAndLogin(t, client, srv.URL, "seat-asg")
-	subID := seedSubscription(t, client, srv.URL, "asg", tok, ownerID, 2)
+	subID := seedSubscription(t, db, client, srv.URL, "asg", tok, ownerID, 2)
 
 	code, seats := testsupport.DoAuthJSON(t, client, http.MethodPost,
 		srv.URL+"/api/v1/subscriptions/"+subID+"/seats", `{"count":2}`, tok)
@@ -174,7 +176,7 @@ func TestSeatUpdateAndDisable(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, ownerID := testsupport.RegisterAndLogin(t, client, srv.URL, "seat-upd")
-	subID := seedSubscription(t, client, srv.URL, "upd", tok, ownerID, 2)
+	subID := seedSubscription(t, db, client, srv.URL, "upd", tok, ownerID, 2)
 
 	code, seats := testsupport.DoAuthJSON(t, client, http.MethodPost,
 		srv.URL+"/api/v1/subscriptions/"+subID+"/seats", `{"count":1}`, tok)
@@ -248,7 +250,7 @@ func TestSeatOwnerOnlyMutations(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, ownerID := testsupport.RegisterAndLogin(t, client, srv.URL, "seat-own")
-	subID := seedSubscription(t, client, srv.URL, "own", tok, ownerID, 2)
+	subID := seedSubscription(t, db, client, srv.URL, "own", tok, ownerID, 2)
 
 	other, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "seat-other")
 
@@ -291,7 +293,7 @@ func TestSeatReadsOwnerScoped(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client, base := srv.Client(), srv.URL
 	tok, ownerID := testsupport.RegisterAndLogin(t, client, base, "seat-read")
-	subID := seedSubscription(t, client, base, "read", tok, ownerID, 2)
+	subID := seedSubscription(t, db, client, base, "read", tok, ownerID, 2)
 
 	code, seats := testsupport.DoAuthJSON(t, client, http.MethodPost,
 		base+"/api/v1/subscriptions/"+subID+"/seats", `{"count":1}`, tok)

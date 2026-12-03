@@ -13,7 +13,9 @@ func TestProviderLifecycle(t *testing.T) {
 	db := testsupport.NewDB(t)
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
-	tok, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "prov-life")
+	tok, uid := testsupport.RegisterAndLogin(t, client, srv.URL, "prov-life")
+	// The catalog write face is admin-only (design §5.4).
+	testsupport.PromoteAdmin(t, db, uid)
 
 	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, srv.URL+providersPath,
 		`{"slug":"ts-netflix","name":"Netflix Fixture","category":"video","metadata":{"region":"US"}}`, tok)
@@ -69,7 +71,8 @@ func TestProviderSlugConflictIsCaseInsensitive(t *testing.T) {
 	db := testsupport.NewDB(t)
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
-	tok, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "prov-conf")
+	tok, uid := testsupport.RegisterAndLogin(t, client, srv.URL, "prov-conf")
+	testsupport.PromoteAdmin(t, db, uid)
 
 	if code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, srv.URL+providersPath,
 		`{"slug":"ts-spotify","name":"Spotify Fixture","category":"music"}`, tok); code != http.StatusCreated {
@@ -85,7 +88,7 @@ func TestProviderSlugConflictIsCaseInsensitive(t *testing.T) {
 
 // TestCatalogPublicReadsAndSeeds covers the Provider Catalog increment:
 // a fresh database ships the seeded registry (design §5.4), catalog
-// reads are public, and catalog mutations still need a session.
+// reads are public, and catalog writes need the platform admin role.
 func TestCatalogPublicReadsAndSeeds(t *testing.T) {
 	db := testsupport.NewDB(t)
 	srv := testsupport.NewServer(t, db)
@@ -138,13 +141,27 @@ func TestCatalogPublicReadsAndSeeds(t *testing.T) {
 	if code != http.StatusUnauthorized {
 		t.Fatalf("anonymous delete: status = %d, want 401", code)
 	}
+
+	// A session without the admin role is refused alike: the registry
+	// is maintained by the platform, not by whoever registers first.
+	memberTok, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "prov-member")
+	code, _ = testsupport.DoAuthJSON(t, client, http.MethodPost, srv.URL+providersPath,
+		`{"slug":"member","name":"Member","category":"video"}`, memberTok)
+	if code != http.StatusForbidden {
+		t.Fatalf("non-admin create: status = %d, want 403", code)
+	}
+	code, _ = testsupport.DoAuthJSON(t, client, http.MethodDelete, srv.URL+providersPath+"/"+slugs["claude"], "", memberTok)
+	if code != http.StatusForbidden {
+		t.Fatalf("non-admin delete: status = %d, want 403", code)
+	}
 }
 
 func TestProviderValidationErrors(t *testing.T) {
 	db := testsupport.NewDB(t)
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
-	tok, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "prov-valid")
+	tok, uid := testsupport.RegisterAndLogin(t, client, srv.URL, "prov-valid")
+	testsupport.PromoteAdmin(t, db, uid)
 
 	cases := []struct {
 		name string

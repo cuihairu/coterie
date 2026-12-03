@@ -14,7 +14,8 @@ func TestProductLifecycle(t *testing.T) {
 	db := testsupport.NewDB(t)
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
-	tok, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "prod-life")
+	tok, uid := testsupport.RegisterAndLogin(t, client, srv.URL, "prod-life")
+	testsupport.PromoteAdmin(t, db, uid)
 	providerID := seedProvider(t, client, srv.URL, "main-provider", tok)
 
 	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, srv.URL+productsPath,
@@ -61,7 +62,8 @@ func TestProductProviderFilterIsolates(t *testing.T) {
 	db := testsupport.NewDB(t)
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
-	tok, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "prod-filter")
+	tok, uid := testsupport.RegisterAndLogin(t, client, srv.URL, "prod-filter")
+	testsupport.PromoteAdmin(t, db, uid)
 	providerA := seedProvider(t, client, srv.URL, "provider-a", tok)
 	providerB := seedProvider(t, client, srv.URL, "provider-b", tok)
 
@@ -88,7 +90,8 @@ func TestProductValidationAndConflicts(t *testing.T) {
 	db := testsupport.NewDB(t)
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
-	tok, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "prod-conf")
+	tok, uid := testsupport.RegisterAndLogin(t, client, srv.URL, "prod-conf")
+	testsupport.PromoteAdmin(t, db, uid)
 	providerID := seedProvider(t, client, srv.URL, "conflict-provider", tok)
 
 	// Unknown provider → 422 with a field detail.

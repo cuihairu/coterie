@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cuihairu/coterie/internal/testsupport"
 )
 
@@ -13,9 +15,20 @@ const subscriptionsPath = "/api/v1/subscriptions"
 // seedChain creates provider → product through the API and returns
 // the product id plus the authenticated user's id, ready for
 // subscription creation as that user.
-func seedChain(t *testing.T, client *http.Client, base, tag, tok string) (productID, userID string) {
+func seedChain(t *testing.T, db *gorm.DB, client *http.Client, base, tag, tok string) (productID, userID string) {
 	t.Helper()
-	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, base+"/api/v1/providers",
+	// The catalog legs need the platform admin role; the owner doubles
+	// as the platform operator in these fixtures (design §5.4).
+	code, body := testsupport.DoAuthJSON(t, client, http.MethodGet, base+"/api/v1/auth/me", "", tok)
+	if code != http.StatusOK {
+		t.Fatalf("me: status = %d: %v", code, body)
+	}
+	userID, _ = body["id"].(string)
+	// The catalog legs need the platform admin role; the owner doubles
+	// as the platform operator in these fixtures (design §5.4).
+	testsupport.PromoteAdmin(t, db, userID)
+
+	code, body = testsupport.DoAuthJSON(t, client, http.MethodPost, base+"/api/v1/providers",
 		fmt.Sprintf(`{"slug":"prov-%s","name":"Provider %s","category":"video"}`, tag, tag), tok)
 	if code != http.StatusCreated {
 		t.Fatalf("seed provider: status = %d: %v", code, body)
@@ -31,12 +44,6 @@ func seedChain(t *testing.T, client *http.Client, base, tag, tok string) (produc
 
 	// The authenticated user is the only owner a subscription may
 	// have now that ownership is auth-enforced.
-	code, body = testsupport.DoAuthJSON(t, client, http.MethodGet, base+"/api/v1/auth/me", "", tok)
-	if code != http.StatusOK {
-		t.Fatalf("me: status = %d: %v", code, body)
-	}
-	userID, _ = body["id"].(string)
-
 	return productID, userID
 }
 
@@ -45,7 +52,7 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "sub-life")
-	productID, userID := seedChain(t, client, srv.URL, "life", tok)
+	productID, userID := seedChain(t, db, client, srv.URL, "life", tok)
 
 	createBody := fmt.Sprintf(`{
 		"product_id":%q,
@@ -127,7 +134,7 @@ func TestSubscriptionValidation(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "sub-valid")
-	productID, userID := seedChain(t, client, srv.URL, "valid", tok)
+	productID, userID := seedChain(t, db, client, srv.URL, "valid", tok)
 
 	cases := []struct {
 		name string
@@ -171,7 +178,7 @@ func TestSubscriptionUsageLimitPolicy(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, userID := testsupport.RegisterAndLogin(t, client, srv.URL, "sub-ulimit")
-	productID, _ := seedChain(t, client, srv.URL, "ulimit", tok)
+	productID, _ := seedChain(t, db, client, srv.URL, "ulimit", tok)
 
 	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, srv.URL+subscriptionsPath,
 		fmt.Sprintf(`{"product_id":%q,"owner_user_id":%q,"billing_cycle":"monthly","price":"1.00","currency":"USD","start_date":"2026-10-01","max_seats":2,"sharing_policy":{"mode":"quota","usage_limit":{"unit":"credits","per_period":"100.5"}}}`, productID, userID), tok)
@@ -193,7 +200,7 @@ func TestSubscriptionQuotaLimitPolicy(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, userID := testsupport.RegisterAndLogin(t, client, srv.URL, "sub-qlimit")
-	productID, _ := seedChain(t, client, srv.URL, "qlimit", tok)
+	productID, _ := seedChain(t, db, client, srv.URL, "qlimit", tok)
 
 	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, srv.URL+subscriptionsPath,
 		fmt.Sprintf(`{"product_id":%q,"owner_user_id":%q,"billing_cycle":"monthly","price":"1.00","currency":"USD","start_date":"2026-10-01","max_seats":2,"sharing_policy":{"mode":"quota","usage_limit":{"unit":"credits","per_period":"60"},"quota_limit":{"unit":"credits","per_period":"100"}}}`, productID, userID), tok)
@@ -225,7 +232,7 @@ func TestSubscriptionAggregateProtection(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "sub-prot")
-	productID, userID := seedChain(t, client, srv.URL, "prot", tok)
+	productID, userID := seedChain(t, db, client, srv.URL, "prot", tok)
 
 	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, srv.URL+subscriptionsPath, fmt.Sprintf(`{
 		"product_id":%q,
@@ -282,7 +289,7 @@ func TestSubscriptionOwnerEnforcement(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "sub-own")
-	productID, userID := seedChain(t, client, srv.URL, "own", tok)
+	productID, userID := seedChain(t, db, client, srv.URL, "own", tok)
 	stranger, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "sub-own-x")
 
 	// Creating for someone else is refused; the payload owner may only
@@ -336,7 +343,7 @@ func TestCustomCycleDays(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client, base := srv.Client(), srv.URL
 	tok, _ := testsupport.RegisterAndLogin(t, client, base, "sub-cycles")
-	productID, _ := seedChain(t, client, base, "cycles", tok)
+	productID, _ := seedChain(t, db, client, base, "cycles", tok)
 
 	create := func(body string) (int, map[string]any) {
 		return testsupport.DoAuthJSON(t, client, http.MethodPost, base+subscriptionsPath, body, tok)

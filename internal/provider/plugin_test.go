@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cuihairu/coterie/internal/app"
 	"github.com/cuihairu/coterie/internal/provider"
 	"github.com/cuihairu/coterie/internal/testsupport"
@@ -46,8 +48,11 @@ func (guardPlugin) CheckAdmission(_ context.Context, in provider.GuardInput) err
 
 // seedCatalog creates provider(slug) and one product, returning the
 // product id.
-func seedCatalog(t *testing.T, client *http.Client, base, slug, tok string) string {
+func seedCatalog(t *testing.T, db *gorm.DB, client *http.Client, base, slug, tok string) string {
 	t.Helper()
+	// The catalog legs need the platform admin role; the caller's
+	// user doubles as the operator in these fixtures (design §5.4).
+	testsupport.PromoteAdmin(t, db, selfID(t, client, base, tok))
 	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, base+"/api/v1/providers",
 		fmt.Sprintf(`{"slug":%q,"name":"Plugin Provider %s","category":"video"}`, slug, slug), tok)
 	if code != http.StatusCreated {
@@ -120,11 +125,12 @@ func joinViaInvitation(t *testing.T, client *http.Client, base, tok, coterieID, 
 }
 
 func TestPluginPolicyValidation(t *testing.T) {
-	srv := testsupport.NewServer(t, testsupport.NewDB(t), app.WithProviderPlugins(regionPlugin{}, guardPlugin{}))
+	db := testsupport.NewDB(t)
+	srv := testsupport.NewServer(t, db, app.WithProviderPlugins(regionPlugin{}, guardPlugin{}))
 	client, base := srv.Client(), srv.URL
 
 	tok, _ := testsupport.RegisterAndLogin(t, client, base, "plug-pol")
-	productID := seedCatalog(t, client, base, "plugin-region", tok)
+	productID := seedCatalog(t, db, client, base, "plugin-region", tok)
 
 	// Create path: the plugin rejects a policy without region.
 	code, body := createSubscriptionAs(t, client, base, tok, productID, `{"mode":"seat"}`, 0)
@@ -158,11 +164,12 @@ func TestPluginPolicyValidation(t *testing.T) {
 }
 
 func TestPluginAdmissionGuard(t *testing.T) {
-	srv := testsupport.NewServer(t, testsupport.NewDB(t), app.WithProviderPlugins(regionPlugin{}, guardPlugin{}))
+	db := testsupport.NewDB(t)
+	srv := testsupport.NewServer(t, db, app.WithProviderPlugins(regionPlugin{}, guardPlugin{}))
 	client, base := srv.Client(), srv.URL
 
 	tok, _ := testsupport.RegisterAndLogin(t, client, base, "plug-guard")
-	productID := seedCatalog(t, client, base, "plugin-guard", tok)
+	productID := seedCatalog(t, db, client, base, "plugin-guard", tok)
 	code, body := createSubscriptionAs(t, client, base, tok, productID, "", 0)
 	if code != http.StatusCreated {
 		t.Fatalf("seed subscription: status = %d: %v", code, body)
@@ -187,11 +194,12 @@ func TestPluginAdmissionGuard(t *testing.T) {
 }
 
 func TestMemberLimitCore(t *testing.T) {
-	srv := testsupport.NewServer(t, testsupport.NewDB(t))
+	db := testsupport.NewDB(t)
+	srv := testsupport.NewServer(t, db)
 	client, base := srv.Client(), srv.URL
 
 	tok, _ := testsupport.RegisterAndLogin(t, client, base, "plug-limit")
-	productID := seedCatalog(t, client, base, "plug-limit", tok)
+	productID := seedCatalog(t, db, client, base, "plug-limit", tok)
 	code, body := createSubscriptionAs(t, client, base, tok, productID, "", 2)
 	if code != http.StatusCreated {
 		t.Fatalf("seed subscription: status = %d: %v", code, body)
@@ -240,11 +248,12 @@ func (meterPlugin) ValidateUsage(_ context.Context, in provider.UsageInput) erro
 }
 
 func TestPluginUsageValidation(t *testing.T) {
-	srv := testsupport.NewServer(t, testsupport.NewDB(t), app.WithProviderPlugins(meterPlugin{}))
+	db := testsupport.NewDB(t)
+	srv := testsupport.NewServer(t, db, app.WithProviderPlugins(meterPlugin{}))
 	client, base := srv.Client(), srv.URL
 
 	tok, _ := testsupport.RegisterAndLogin(t, client, base, "plug-meter")
-	productID := seedCatalog(t, client, base, "plugin-meter", tok)
+	productID := seedCatalog(t, db, client, base, "plugin-meter", tok)
 	code, body := createSubscriptionAs(t, client, base, tok, productID, "", 0)
 	var mems map[string]any
 	if code != http.StatusCreated {

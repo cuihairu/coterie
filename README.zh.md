@@ -65,7 +65,8 @@ docker compose -f deployments/docker-compose.yml up -d --build
 `POST /api/v1/auth/login` 以及目录类的公开读接口(`GET /api/v1/providers`、
 `GET /api/v1/products`、`GET /api/v1/marketplace/coteries`)外,所有路由都需要
 `Authorization: Bearer *** (token 在注册/登录时签发,
-有效期为 30 天)。
+有效期为 30 天)。目录写接口另需平台管理员角色:provider/product
+注册表由平台维护,注册用户无权增改删。
 
 针对运行中的服务器,对 MVP 全流程(注册 → provider → 产品 →
 订阅 → coterie → 席位 → 邀请 → 加入 → 出账 → 结算 →
@@ -107,7 +108,7 @@ scripts/smoke.sh http://localhost:8080
 | 领域 | 端点 |
 |------|-----------|
 | Auth | `POST /api/v1/auth/register` · `login` · `logout` · `GET me` |
-| Catalog | `/api/v1/providers` · `/api/v1/products`(CRUD;读接口公开,种子注册表随 migration 0006 提供) |
+| Catalog | `/api/v1/providers` · `/api/v1/products`(读接口公开;写接口仅限管理员;种子注册表随 migration 0006 提供) |
 | Subscription | `/api/v1/subscriptions`(CRUD)· `/api/v1/subscriptions/{id}/seats` |
 | Seats | `/api/v1/seats/{id}` · `assign` · `release` |
 | Coterie | `/api/v1/coteries`(创建时指定容量、生命周期、成员、退出) |

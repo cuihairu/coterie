@@ -44,20 +44,20 @@
 
 ## 目录：Provider 与 Product
 
-读取公开；写操作限目录维护者（Owner 或创建者）。
+读取公开；写操作需平台管理员角色（目录由平台自有账户维护，design §5.4/D26）。
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | GET | `/providers` | 公开 | 目录列表，支持过滤 |
-| POST | `/providers` | Bearer | 创建 |
+| POST | `/providers` | admin | 创建 |
 | GET | `/providers/{id}` | 公开 | 详情 |
-| PATCH | `/providers/{id}` | Bearer | 更新 |
-| DELETE | `/providers/{id}` | Bearer | 删除 |
+| PATCH | `/providers/{id}` | admin | 更新 |
+| DELETE | `/providers/{id}` | admin | 删除 |
 | GET | `/products` | 公开 | 目录列表 |
-| POST | `/products` | Bearer | 创建 |
+| POST | `/products` | admin | 创建 |
 | GET | `/products/{id}` | 公开 | 详情 |
-| PATCH | `/products/{id}` | Bearer | 更新 |
-| DELETE | `/products/{id}` | Bearer | 删除 |
+| PATCH | `/products/{id}` | admin | 更新 |
+| DELETE | `/products/{id}` | admin | 删除 |
 
 ## 订阅
 

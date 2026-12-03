@@ -6,15 +6,19 @@ import (
 	"strings"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/cuihairu/coterie/internal/testsupport"
-	"github.com/cuihairu/coterie/internal/user"
 )
 
 // seedCoterie creates provider → product → subscription → coterie for
 // the owner and returns the coterie id. listed toggles the marketplace
 // listing: only publicly listed circles are reportable.
-func seedCoterie(t *testing.T, client *http.Client, base, tag, tok, ownerID string, listed bool) string {
+func seedCoterie(t *testing.T, db *gorm.DB, client *http.Client, base, tag, tok, ownerID string, listed bool) string {
 	t.Helper()
+	// The catalog legs need the platform admin role (design §5.4);
+	// the /admin/* inbox walk keeps its own separately promoted admin.
+	testsupport.PromoteAdmin(t, db, ownerID)
 	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, base+"/api/v1/providers",
 		fmt.Sprintf(`{"slug":"rpt-%s","name":"Report Provider %s","category":"video"}`, tag, tag), tok)
 	if code != http.StatusCreated {
@@ -57,8 +61,8 @@ func TestReportFlow(t *testing.T) {
 	base := srv.URL
 
 	otok, oid := testsupport.RegisterAndLogin(t, client, base, "rpt-owner")
-	public := seedCoterie(t, client, base, "pub", otok, oid, true)
-	private := seedCoterie(t, client, base, "prv", otok, oid, false)
+	public := seedCoterie(t, db, client, base, "pub", otok, oid, true)
+	private := seedCoterie(t, db, client, base, "prv", otok, oid, false)
 
 	rtok, _ := testsupport.RegisterAndLogin(t, client, base, "rpt-reporter")
 
@@ -110,10 +114,7 @@ func TestReportFlow(t *testing.T) {
 	// The inbox is admin-only. Promote an admin through the same
 	// bootstrap the binary uses.
 	atok, aid := testsupport.RegisterAndLogin(t, client, base, "rpt-admin")
-	if err := db.Model(&user.User{}).Where("id = ?", aid).
-		Update("role", user.RoleAdmin).Error; err != nil {
-		t.Fatalf("promote admin: %v", err)
-	}
+	testsupport.PromoteAdmin(t, db, aid)
 	code, _ = testsupport.DoAuthJSON(t, client, http.MethodGet,
 		base+"/api/v1/admin/reports?status=open", "", rtok)
 	if code != http.StatusForbidden {

@@ -118,6 +118,7 @@ func New(db *gorm.DB, log *slog.Logger, opts ...Option) http.Handler {
 	if db != nil {
 		authSvc := auth.NewService(db)
 		requireUser := authSvc.RequireUser()
+		requireAdmin := auth.RequireAdmin(requireUser)
 		notifier := notification.NewServiceWithChannels(db, log, o.notificationChannels...)
 
 		auth.RegisterRoutes(mux, authSvc)
@@ -125,8 +126,8 @@ func New(db *gorm.DB, log *slog.Logger, opts ...Option) http.Handler {
 		pushSvc := push.NewService(db)
 		push.RegisterRoutes(mux, pushSvc, requireUser, o.vapidPublicKey)
 		pluginRegistry := provider.NewRegistry(o.providerPlugins...)
-		provider.RegisterRoutes(mux, provider.NewService(db), requireUser)
-		product.RegisterRoutes(mux, product.NewService(db), requireUser)
+		provider.RegisterRoutes(mux, provider.NewService(db), requireAdmin)
+		product.RegisterRoutes(mux, product.NewService(db), requireAdmin)
 		subscription.RegisterRoutes(mux, subscription.NewServiceWithPlugins(db, pluginRegistry), requireUser)
 		seatSvc := seat.NewService(db, notifier)
 		seat.RegisterRoutes(mux, seatSvc, requireUser)
@@ -135,7 +136,7 @@ func New(db *gorm.DB, log *slog.Logger, opts ...Option) http.Handler {
 		billing.RegisterRoutes(mux, billing.NewService(db, notifier), requireUser)
 		dispute.RegisterRoutes(mux, dispute.NewService(db, notifier), requireUser)
 		reputation.RegisterRoutes(mux, reputation.NewService(db), requireUser)
-		audit.RegisterRoutes(mux, audit.NewService(db), requireUser, auth.RequireAdmin(requireUser))
+		audit.RegisterRoutes(mux, audit.NewService(db), requireUser, requireAdmin)
 		// Manual stays registered no matter what's configured on top.
 		paymentAdapters := append([]payment.Adapter{payment.Manual{}}, o.paymentAdapters...)
 		payment.RegisterRoutes(mux, payment.NewServiceWithAdapters(db, notifier, paymentAdapters...), requireUser)

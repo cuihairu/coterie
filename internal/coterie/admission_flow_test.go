@@ -149,12 +149,15 @@ func (p *parkingGuard) CheckAdmission(ctx context.Context, _ provider.GuardInput
 // both admit.
 func TestConcurrentAdmissionsRespectMemberCap(t *testing.T) {
 	guard := &parkingGuard{started: make(chan struct{}), release: make(chan struct{})}
-	srv := testsupport.NewServer(t, testsupport.NewDB(t), app.WithProviderPlugins(guard))
+	db := testsupport.NewDB(t)
+	srv := testsupport.NewServer(t, db, app.WithProviderPlugins(guard))
 	client, base := srv.Client(), srv.URL
 
 	// Custom provider → product → subscription → coterie, then cap
 	// max_members at 2 (owner + exactly one more slot).
 	ownerTok, ownerID := testsupport.RegisterAndLogin(t, client, base, "cot-toctou")
+	// The catalog write face is admin-only (design §5.4).
+	testsupport.PromoteAdmin(t, db, ownerID)
 	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, base+"/api/v1/providers",
 		`{"slug":"ts-cot-toctou","name":"Toctou Provider","category":"video"}`, ownerTok)
 	if code != http.StatusCreated {

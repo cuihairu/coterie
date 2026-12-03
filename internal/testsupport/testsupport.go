@@ -27,6 +27,7 @@ import (
 	"github.com/cuihairu/coterie/internal/app"
 	"github.com/cuihairu/coterie/internal/database"
 	"github.com/cuihairu/coterie/internal/notification"
+	"github.com/cuihairu/coterie/internal/user"
 )
 
 var (
@@ -105,6 +106,18 @@ func RegisterAndLogin(t *testing.T, client *http.Client, baseURL, tag string) (s
 	return token, id
 }
 
+// PromoteAdmin grants the platform admin role directly in the database —
+// the same bootstrap ADMIN_EMAILS performs around register time. The
+// catalog write face (design §5.4) and the /admin/* endpoints demand
+// this role; there is no self-service elevation to test against.
+func PromoteAdmin(t *testing.T, db *gorm.DB, userID string) {
+	t.Helper()
+	if err := db.Model(&user.User{}).Where("id = ?", userID).
+		Update("role", user.RoleAdmin).Error; err != nil {
+		t.Fatalf("promote admin: %v", err)
+	}
+}
+
 // OwnerMemberID returns the owner membership id of the coterie — the
 // member id usage records and seat assignments need, as opposed to the
 // owner's platform user id.
@@ -138,10 +151,13 @@ type Member struct {
 
 // SeedChain creates provider → product → subscription through the API,
 // owned by a freshly registered user, and returns the owner's bearer
-// token, owner user id, and subscription id.
+// token, owner user id, and subscription id. The seed owner is promoted
+// to platform admin, since the chain's first legs write the public
+// catalog, which only admins may change (design §5.4).
 func SeedChain(t *testing.T, client *http.Client, baseURL, tag, price string, maxSeats int) (token, ownerID, subscriptionID string) {
 	t.Helper()
 	token, ownerID = RegisterAndLogin(t, client, baseURL, tag)
+	PromoteAdmin(t, NewDB(t), ownerID)
 
 	code, body := DoAuthJSON(t, client, http.MethodPost, baseURL+"/api/v1/providers",
 		fmt.Sprintf(`{"slug":"ts-%s","name":"Seed Provider %s","category":"video"}`, tag, tag), token)

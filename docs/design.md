@@ -184,7 +184,7 @@ A Seat carries both kinds of allocation; `sharing.mode` determines its semantics
 
 Field lists are in the corresponding requirements entries; here only implementation notes are recorded:
 
-- **Provider / Product (catalog)**: Product stores no price; the actually paid price lives on the Subscription. The catalog can be built by users themselves through the Generic Provider ([§5.3](#53-generic-provider)), and it can also come from the Provider Registry ([§5.4](#54-provider-registry)).
+- **Provider / Product (catalog)**: Product stores no price; the actually paid price lives on the Subscription. Catalog entries come either from the Provider Registry ([§5.4](#54-provider-registry)) or from manually created Generic Providers ([§5.3](#53-generic-provider)); writes to the public catalog are limited to the platform admin role ([§6.1](#61-security-model)).
 - **Subscription**: aggregate root, owning Seats / SharingPolicy / BillingPeriods; its `status` is independent of Coterie.status. When a subscription expires while the circle still exists, notifications drive the circle into the Closed flow rather than cascading a hard delete.
 - **Coterie**: stores no capacity (invariant 3) and no credentials of any kind (NFR-1); member and role semantics are in FR-7.
 - **Member**: `UNIQUE(coterie_id, user_id)` guarantees at most one active record per user per circle; leaving is soft-recorded via `left_at`, and history is retained for settlement traceability.
@@ -538,7 +538,7 @@ Registration goes through the `PROVIDER_PLUGINS` environment variable (comma-sep
 
 ### 5.3 Generic Provider
 
-The most important Provider in the first version is the **Generic Provider**: it lets a user create any service manually.
+The most important Provider in the first version is the **Generic Provider**: it lets any service be created manually (by a platform admin, [§6.1](#61-security-model)) instead of needing a plugin.
 
 ```text
 Provider:
@@ -561,7 +561,7 @@ Even without a Provider Adapter, the system must still work completely.
 
 ### 5.4 Provider Registry
 
-From Phase 2 this lands in the form of a **seeded catalog** (migration `0006_provider_catalog` presets common Providers and their common plans, metadata only, bound to no accounts); catalog reads are public (see the public endpoints in [§6.1](#61-security-model)), and user-created entries coexist through the Generic Provider.
+From Phase 2 this lands in the form of a **seeded catalog** (migration `0006_provider_catalog` presets common Providers and their common plans, metadata only, bound to no accounts); catalog reads are public (see the public endpoints in [§6.1](#61-security-model)), and manually created entries coexist through the Generic Provider — writing the public catalog (POST/PATCH/DELETE) requires the platform admin role, since the registry is maintained by the platform's own accounts (D26).
 
 ```text
 Provider Registry

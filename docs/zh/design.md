@@ -184,7 +184,7 @@ Seat 统一承载两类分配，`sharing.mode` 决定其语义：
 
 字段清单见需求文档对应条目，此处只记录实现要点：
 
-- **Provider / Product（目录）**：Product 不存价格，实际支付价在 Subscription；目录既可由用户经 Generic Provider 自建（[§5.3](#53-generic-provider)），也可来自 Provider Registry（[§5.4](#54-provider-registry未来)）。
+- **Provider / Product（目录）**：Product 不存价格，实际支付价在 Subscription；目录条目或来自 Provider Registry（[§5.4](#54-provider-registry未来)），或经 Generic Provider 手工创建（[§5.3](#53-generic-provider)）；公开目录的写操作限平台管理员角色（[§6.1](#61-安全模型)）。
 - **Subscription**：聚合根，拥有 Seats / SharingPolicy / BillingPeriods；其 `status` 独立于 Coterie.status；订阅过期而圈尚存时，通过通知驱动圈的 Closed 流程，而不是级联硬删。
 - **Coterie**：不存 capacity（不变量 3）、不存任何凭证（NFR-1）；成员与角色语义见 FR-7。
 - **Member**：`UNIQUE(coterie_id, user_id)` 保证同一用户在同一圈最多一条活跃记录；离开用 `left_at` 软记录，历史保留供结算追溯。
@@ -539,7 +539,7 @@ providers/
 
 ### 5.3 Generic Provider
 
-第一版本最重要的 Provider 是 **Generic Provider**：允许用户手动创建任意服务。
+第一版本最重要的 Provider 是 **Generic Provider**：允许手动创建任意服务（由平台管理员执行，见 [§6.1](#61-安全模型)），无需插件。
 
 ```text
 Provider:
@@ -562,7 +562,7 @@ Members:
 
 ### 5.4 Provider Registry
 
-Phase 2 起以**种子目录**形态落地（迁移 `0006_provider_catalog` 预置常见 Provider 及其常见套餐，仅元数据，不绑定任何账号）；目录读公开（见 [§6.1](#61-安全模型) 公开端点），用户自建条目经 Generic Provider 并存。
+Phase 2 起以**种子目录**形态落地（迁移 `0006_provider_catalog` 预置常见 Provider 及其常见套餐，仅元数据，不绑定任何账号）；目录读公开（见 [§6.1](#61-安全模型) 公开端点），手工创建的条目经 Generic Provider 并存——公开目录的写操作（POST/PATCH/DELETE）需平台管理员角色，目录由平台自有账户维护（D26）。
 
 ```text
 Provider Registry

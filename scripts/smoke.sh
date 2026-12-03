@@ -43,25 +43,29 @@ case "$CAT" in
 esac
 echo "ok  seeded providers present"
 
-step "catalog: provider → product"
-PROV=$(api POST /api/v1/providers "$TOK" "{\"slug\":\"smoke-$TAG\",\"name\":\"Smoke Provider\",\"category\":\"video\"}")
-PID=$(jget "['id']" "$PROV")
-PROD=$(api POST /api/v1/products "$TOK" "{\"provider_id\":\"$PID\",\"name\":\"Premium\"}")
-PRID=$(jget "['id']" "$PROD")
-[ -n "$PRID" ] || { echo "FAIL catalog" >&2; exit 1; }
-echo "ok  provider $PID / product $PRID"
+step "catalog: writes are admin-only, seeded registry carries the walk"
+# The catalog write face is admin-only (design D26): a plain session
+# gets 403 on create, update, and delete alike.
+expect "$(code_of -X POST -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' -d "{\"slug\":\"smoke-$TAG\",\"name\":\"Smoke Provider\",\"category\":\"video\"}" "$BASE/api/v1/providers")" 403 "non-admin catalog create refused"
+# The seeded registry is the platform's own data: pick the chatgpt
+# entry for the rest of the walk.
+PID=$(python3 -c "import sys,json;print([p['id'] for p in json.load(sys.stdin)['items'] if p['slug']=='chatgpt'][0])" <<<"$CAT")
+[ -n "$PID" ] || { echo "FAIL pick seeded provider" >&2; exit 1; }
+PRID=$(python3 -c "import sys,json;print([p['id'] for p in json.load(sys.stdin)['items'] if p['name']=='Plus'][0])" <<<"$(api GET "/api/v1/products?provider_id=$PID" "")")
+[ -n "$PRID" ] || { echo "FAIL pick seeded product" >&2; exit 1; }
+echo "ok  seeded provider $PID / product $PRID"
 PROVGET=$(api GET "/api/v1/providers/$PID" "")
 expect "$(jget "['id']" "$PROVGET")" "$PID" "provider detail read back"
 PRODGET=$(api GET "/api/v1/products/$PRID" "")
 expect "$(jget "['id']" "$PRODGET")" "$PRID" "product detail read back"
-# Presence checks pass even when a filter is ignored, so assert the
-# narrowing: this video provider is listed unfiltered and hidden by
-# category=ai.
+# The seeded registry spans several categories; netflix is streaming,
+# so a category=ai read must not leak it (a presence check alone would
+# pass even when the filter is ignored).
 case "$(api GET /api/v1/providers "")" in
-  *"$PID"*) echo "ok  unfiltered catalog lists the new provider" ;;
-  *) echo "FAIL new provider missing from the unfiltered catalog" >&2; exit 1 ;;
+  *"$PID"*) echo "ok  unfiltered catalog lists the seeded provider" ;;
+  *) echo "FAIL seeded provider missing from the unfiltered catalog" >&2; exit 1 ;;
 esac
-expect "$(python3 -c "import sys,json;print(any(p['id']=='$PID' for p in json.load(sys.stdin)['items']))" <<<"$(api GET "/api/v1/providers?category=ai" "")")" False "category filter hides other categories"
+expect "$(python3 -c "import sys,json;print(any(p['slug']=='netflix' for p in json.load(sys.stdin)['items']))" <<<"$(api GET "/api/v1/providers?category=ai" "")")" False "category filter hides other categories"
 
 step "subscription with seat capacity"
 SUB=$(api POST /api/v1/subscriptions "$TOK" "{\"product_id\":\"$PRID\",\"owner_user_id\":\"$(jget "['user']['id']" "$REG")\",\"billing_cycle\":\"monthly\",\"price\":\"12.00\",\"currency\":\"USD\",\"start_date\":\"2026-10-01\",\"max_seats\":3}")
@@ -96,22 +100,23 @@ expect "$(code_of "$BASE/api/v1/coteries/$CID/invitations")" 401 "invitation his
 
 step "marketplace listing: public lists, private hides"
 api PATCH "/api/v1/coteries/$CID" "$TOK" '{"listing":"public"}' >/dev/null
-# The directory sorts oldest-first; repeated runs push new circles off
-# page 1. Filter to this run's product for a deterministic read, and
-# check the total so an ignored filter cannot pass as "empty".
+# The walk rides the seeded product, which earlier runs share, so the
+# filter is proven instead by an id no circle carries: an ignored
+# product_id filter would answer with the whole directory, not zero.
+expect "$(python3 -c "import sys,json;print(json.load(sys.stdin)['meta']['total'])" <<<"$(api GET "/api/v1/marketplace/coteries?product_id=00000000-0000-0000-0000-000000000000" "")")" 0 "directory filter honours the product"
+DIR_TOTAL=$(python3 -c "import sys,json;print(json.load(sys.stdin)['meta']['total'])" <<<"$(api GET "/api/v1/marketplace/coteries?product_id=$PRID" "")")
 DIR=$(api GET "/api/v1/marketplace/coteries?product_id=$PRID" "")
 case "$DIR" in
   *"$CID"*) echo "ok  listed circle in the directory" ;;
   *) echo "FAIL listed circle missing from directory" >&2; exit 1 ;;
 esac
-expect "$(python3 -c "import sys,json;print(json.load(sys.stdin)['meta']['total'])" <<<"$DIR")" 1 "directory filter narrows to this run"
 api PATCH "/api/v1/coteries/$CID" "$TOK" '{"listing":"private"}' >/dev/null
 DIR=$(api GET "/api/v1/marketplace/coteries?product_id=$PRID" "")
 case "$DIR" in
   *"$CID"*) echo "FAIL private circle still in directory" >&2; exit 1 ;;
   *) echo "ok  private circle hidden" ;;
 esac
-expect "$(python3 -c "import sys,json;print(json.load(sys.stdin)['meta']['total'])" <<<"$DIR")" 0 "hidden circle drops the total"
+expect "$(python3 -c "import sys,json;print(json.load(sys.stdin)['meta']['total'])" <<<"$DIR")" "$((DIR_TOTAL - 1))" "hidden circle drops the total by one"
 
 step "assign a seat to the member"
 SEAT=$(api POST "/api/v1/subscriptions/$SID/seats" "$TOK" '{"count":1}')
@@ -398,6 +403,13 @@ if [ -n "${SMOKE_ADMIN_EMAIL:-}" ] && [ -n "${SMOKE_ADMIN_PASSWORD:-}" ]; then
     *"$RID"*) echo "ok  admin audit ledger records the decision" ;;
     *) echo "FAIL decision missing from the audit ledger" >&2; exit 1 ;;
   esac
+  # Catalog writes belong to this role (design D26): the admin walk
+  # covers the create/update/delete face the plain journey cannot.
+  step "platform admin: catalog write face"
+  APID=$(jget "['id']" "$(api POST /api/v1/providers "$ATOK" "{\"slug\":\"smoke-$TAG\",\"name\":\"Smoke Provider\",\"category\":\"video\"}")")
+  [ -n "$APID" ] || { echo "FAIL admin create provider" >&2; exit 1; }
+  expect "$(jget "['name']" "$(api PATCH "/api/v1/providers/$APID" "$ATOK" '{"name":"Smoke Provider 2"}')")" "Smoke Provider 2" "admin renamed the provider"
+  expect "$(code_of -X DELETE -H "Authorization: Bearer $ATOK" "$BASE/api/v1/providers/$APID")" 204 "admin deleted the provider"
 else
   echo "note: admin walk not run (set SMOKE_ADMIN_EMAIL and SMOKE_ADMIN_PASSWORD to cover it)"
 fi

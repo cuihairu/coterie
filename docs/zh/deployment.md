@@ -77,7 +77,7 @@ CI 另有路由一致性守卫（`internal/app/routes_consistency_test.go`）：
 
 ## 平台管理员
 
-`ADMIN_EMAILS` 列出的邮箱在启动时被提升为 admin 角色，账号还不存在时注册后再启动也会被提升，重复启动不会重复处理。管理员只处置举报（收件箱与 resolve/dismiss），不管理任何人的圈。
+`ADMIN_EMAILS` 列出的邮箱在启动时被提升为 admin 角色，账号还不存在时注册后再启动也会被提升，重复启动不会重复处理。管理员处置举报（收件箱与 resolve/dismiss），并持有 provider/product 目录的写操作（`/api/v1/providers` 与 `/api/v1/products` 的 POST/PATCH/DELETE）；他们不管理任何人的圈。
 
 ## 升级
 

@@ -44,20 +44,20 @@ Auth labels: **public** = readable anonymously; **Bearer** = any authenticated u
 
 ## Catalog: Provider and Product
 
-Reads are public; writes are limited to catalog maintainers (Owner or creator).
+Reads are public; writes require the platform admin role (the registry is maintained by the platform's own accounts, design §5.4/D26).
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/providers` | public | Catalog list, supports filtering |
-| POST | `/providers` | Bearer | Create |
+| POST | `/providers` | admin | Create |
 | GET | `/providers/{id}` | public | Detail |
-| PATCH | `/providers/{id}` | Bearer | Update |
-| DELETE | `/providers/{id}` | Bearer | Delete |
+| PATCH | `/providers/{id}` | admin | Update |
+| DELETE | `/providers/{id}` | admin | Delete |
 | GET | `/products` | public | Catalog list |
-| POST | `/products` | Bearer | Create |
+| POST | `/products` | admin | Create |
 | GET | `/products/{id}` | public | Detail |
-| PATCH | `/products/{id}` | Bearer | Update |
-| DELETE | `/products/{id}` | Bearer | Delete |
+| PATCH | `/products/{id}` | admin | Update |
+| DELETE | `/products/{id}` | admin | Delete |
 
 ## Subscriptions
 

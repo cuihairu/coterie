@@ -12,15 +12,16 @@ type Handler struct {
 }
 
 // RegisterRoutes wires the product endpoints onto mux. Catalog reads
-// are public (browse without an account, FR-2); mutations need a
-// session.
-func RegisterRoutes(mux *http.ServeMux, svc *Service, requireUser api.Middleware) {
+// are public (browse without an account, FR-2); the write face belongs
+// to the platform admin — the registry is maintained by the platform's
+// own accounts (design §5.4), not by whoever registers first.
+func RegisterRoutes(mux *http.ServeMux, svc *Service, requireAdmin api.Middleware) {
 	h := &Handler{svc: svc}
-	mux.Handle("POST /api/v1/products", requireUser(http.HandlerFunc(h.create)))
+	mux.Handle("POST /api/v1/products", requireAdmin(http.HandlerFunc(h.create)))
 	mux.Handle("GET /api/v1/products/{id}", http.HandlerFunc(h.get))
 	mux.Handle("GET /api/v1/products", http.HandlerFunc(h.list))
-	mux.Handle("PATCH /api/v1/products/{id}", requireUser(http.HandlerFunc(h.update)))
-	mux.Handle("DELETE /api/v1/products/{id}", requireUser(http.HandlerFunc(h.remove)))
+	mux.Handle("PATCH /api/v1/products/{id}", requireAdmin(http.HandlerFunc(h.update)))
+	mux.Handle("DELETE /api/v1/products/{id}", requireAdmin(http.HandlerFunc(h.remove)))
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {

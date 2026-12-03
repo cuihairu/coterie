@@ -306,7 +306,7 @@ func TestAdminAuditQuery(t *testing.T) {
 	db := testsupport.NewDB(t)
 	srv := testsupport.NewServer(t, db)
 	client, base := srv.Client(), srv.URL
-	tok, ownerID, subID, coterieID, _ := testsupport.SeedCircle(t, client, base, "aud-admin", "10.00", 4, 0, 0)
+	_, ownerID, subID, coterieID, _ := testsupport.SeedCircle(t, client, base, "aud-admin", "10.00", 4, 0, 0)
 	_, _, subID2, _, _ := testsupport.SeedCircle(t, client, base, "aud-admin-2", "12.00", 4, 0, 0)
 
 	// The platform admin reads the whole ledger, both chains included.
@@ -368,9 +368,11 @@ func TestAdminAuditQuery(t *testing.T) {
 		t.Fatalf("bogus action: status = %d: %v", code, body)
 	}
 
-	// An owner without the admin role is shut out.
+	// A session without the admin role is shut out. The seed chains'
+	// owners are promoted admins now that the catalog writes are.
+	plainTok, _ := testsupport.RegisterAndLogin(t, client, base, "aud-plain")
 	code, body = testsupport.DoAuthJSON(t, client, http.MethodGet,
-		base+"/api/v1/admin/audit-logs", "", tok)
+		base+"/api/v1/admin/audit-logs", "", plainTok)
 	if code != http.StatusForbidden {
 		t.Fatalf("non-admin: status = %d, want 403: %v", code, body)
 	}

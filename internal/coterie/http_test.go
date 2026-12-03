@@ -3,8 +3,11 @@ package coterie_test
 import (
 	"fmt"
 	"net/http"
+
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/cuihairu/coterie/internal/auth"
 	"github.com/cuihairu/coterie/internal/testsupport"
@@ -12,8 +15,10 @@ import (
 
 // seedOwnedSubscription creates provider → product → subscription with
 // the authenticated user as owner and returns the subscription id.
-func seedOwnedSubscription(t *testing.T, client *http.Client, base, tag, tok, ownerUserID string, maxSeats int) string {
+func seedOwnedSubscription(t *testing.T, db *gorm.DB, client *http.Client, base, tag, tok, ownerUserID string, maxSeats int) string {
 	t.Helper()
+	// The catalog legs need the platform admin role (design §5.4).
+	testsupport.PromoteAdmin(t, db, ownerUserID)
 	code, body := testsupport.DoAuthJSON(t, client, http.MethodPost, base+"/api/v1/providers",
 		fmt.Sprintf(`{"slug":"cot-%s","name":"Coterie Provider %s","category":"video"}`, tag, tag), tok)
 	if code != http.StatusCreated {
@@ -83,7 +88,7 @@ func TestCoterieCreationAndLifecycle(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, ownerID := testsupport.RegisterAndLogin(t, client, srv.URL, "cot-life")
-	subID := seedOwnedSubscription(t, client, srv.URL, "life", tok, ownerID, 4)
+	subID := seedOwnedSubscription(t, db, client, srv.URL, "life", tok, ownerID, 4)
 
 	other, _ := testsupport.RegisterAndLogin(t, client, srv.URL, "cot-life-other")
 
@@ -186,7 +191,7 @@ func TestCoterieListScopedToMembers(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, ownerID := testsupport.RegisterAndLogin(t, client, srv.URL, "cot-list")
-	subID := seedOwnedSubscription(t, client, srv.URL, "list", tok, ownerID, 3)
+	subID := seedOwnedSubscription(t, db, client, srv.URL, "list", tok, ownerID, 3)
 	c := createCoterie(t, client, srv.URL, tok, subID, "Scoped Circle", 3)
 	id, _ := c["id"].(string)
 
@@ -252,7 +257,7 @@ func TestInvitationJoinLeave(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, ownerID := testsupport.RegisterAndLogin(t, client, srv.URL, "cot-inv")
-	subID := seedOwnedSubscription(t, client, srv.URL, "inv", tok, ownerID, 2)
+	subID := seedOwnedSubscription(t, db, client, srv.URL, "inv", tok, ownerID, 2)
 	c := createCoterie(t, client, srv.URL, tok, subID, "Invite Circle", 2)
 	id, _ := c["id"].(string)
 
@@ -349,7 +354,7 @@ func TestMemberRemovalReleasesSeats(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, ownerID := testsupport.RegisterAndLogin(t, client, srv.URL, "cot-rm")
-	subID := seedOwnedSubscription(t, client, srv.URL, "rm", tok, ownerID, 2)
+	subID := seedOwnedSubscription(t, db, client, srv.URL, "rm", tok, ownerID, 2)
 	c := createCoterie(t, client, srv.URL, tok, subID, "Removal Circle", 1)
 	id, _ := c["id"].(string)
 	testsupport.DoAuthJSON(t, client, http.MethodPatch,
@@ -415,7 +420,7 @@ func TestInvitationValidationAndExpiry(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, ownerID := testsupport.RegisterAndLogin(t, client, srv.URL, "cot-exp")
-	subID := seedOwnedSubscription(t, client, srv.URL, "exp", tok, ownerID, 2)
+	subID := seedOwnedSubscription(t, db, client, srv.URL, "exp", tok, ownerID, 2)
 	c := createCoterie(t, client, srv.URL, tok, subID, "Expiry Circle", 0)
 	id, _ := c["id"].(string)
 
@@ -521,7 +526,7 @@ func TestCoterieBlocks(t *testing.T) {
 	srv := testsupport.NewServer(t, db)
 	client := srv.Client()
 	tok, ownerID := testsupport.RegisterAndLogin(t, client, srv.URL, "cot-blk")
-	subID := seedOwnedSubscription(t, client, srv.URL, "blk", tok, ownerID, 3)
+	subID := seedOwnedSubscription(t, db, client, srv.URL, "blk", tok, ownerID, 3)
 	c := createCoterie(t, client, srv.URL, tok, subID, "Block Circle", 3)
 	id, _ := c["id"].(string)
 

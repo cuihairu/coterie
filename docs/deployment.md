@@ -77,7 +77,7 @@ Notification and payment channels; if you don't configure them, they are not ena
 
 ## Platform Admins
 
-Emails listed in `ADMIN_EMAILS` are promoted to the admin role at startup; if the account does not exist yet, registering and then starting again also promotes it, and repeated startups do not process it twice. Admins only handle reports (the inbox and resolve/dismiss); they do not manage anyone's circles.
+Emails listed in `ADMIN_EMAILS` are promoted to the admin role at startup; if the account does not exist yet, registering and then starting again also promotes it, and repeated startups do not process it twice. Admins handle reports (the inbox and resolve/dismiss) and own the provider/product catalog writes (POST/PATCH/DELETE on `/api/v1/providers` and `/api/v1/products`); they do not manage anyone's circles.
 
 ## Upgrading
 
