@@ -4,7 +4,7 @@
 
 > 2026-12-03 外部对抗审查(只读,结论:需返工)。逐条带 file:line 证据;报告在旗舰 scratch `audit-reports/coterie.md`。
 
-- [ ] AUDIT-IRON [P1] 全局铁律①注释语言 FAIL:5 个文件,9 行中文/混排注释(2026-12-03 对抗审查,发现 ①)
+- [x] AUDIT-IRON [P1] 全局铁律①注释语言 FAIL:5 个文件,9 行中文/混排注释(2026-12-03 对抗审查,发现 ①)— 5961b02，全仓注释普查复扫 0 CJK 命中；go test ./internal/coterie ok + web tsc 0 错 / vitest 48/48 / vite build 绿
 
 - [ ] AUDIT-P2-1 [P2] 公开目录(provider/product)写面完全无属主/无角色控制
 
