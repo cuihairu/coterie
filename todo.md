@@ -1,5 +1,17 @@
 # TODO
 
+## 对抗审查发现(2026-12-03)
+
+> 2026-12-03 外部对抗审查(只读,结论:需返工)。逐条带 file:line 证据;报告在旗舰 scratch `audit-reports/coterie.md`。
+
+- [ ] AUDIT-IRON [P1] 全局铁律①注释语言 FAIL:5 个文件,9 行中文/混排注释(2026-12-03 对抗审查,发现 ①)
+
+- [ ] AUDIT-P2-1 [P2] 公开目录(provider/product)写面完全无属主/无角色控制
+
+- [ ] AUDIT-P3-1 [P3] usage 配额执行的加锁不对称
+
+- [ ] AUDIT-P3-2 [P3] README 公开路由例外清单漏了两个 webhook 端点
+
 > 需求清单：一条一句。完成项保留一行证据（commit + 测试数）。
 > 新账起始 2026-11-21（用户令「解封D24并另立新账」）；旧账封存于 docs/review/todo-ledger-archive-20261121.md。
 
