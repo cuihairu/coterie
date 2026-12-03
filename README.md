@@ -74,8 +74,12 @@ Deployment details (configuration, platform admins, upgrades) are covered
 in the [docs site](https://cuihairu.github.io/coterie/deployment).
 
 Every route except `GET /healthz`, `POST /api/v1/auth/register`,
-`POST /api/v1/auth/login`, and the public catalog reads (`GET /api/v1/providers`,
-`GET /api/v1/products`, `GET /api/v1/marketplace/coteries`) needs
+`POST /api/v1/auth/login`, the payment-channel webhooks
+(`POST /api/v1/payments/webhooks/{method}` and
+`POST /api/v1/marketplace/webhooks/{method}` — the channel signature is
+their only authentication, so they carry no session), and the public
+catalog reads (`GET /api/v1/providers`, `GET /api/v1/products`,
+`GET /api/v1/marketplace/coteries`) needs
 `Authorization: Bearer <token>` (tokens are issued on register/login and
 live for 30 days). Catalog writes additionally require the platform
 admin role: the provider/product registry is maintained by the

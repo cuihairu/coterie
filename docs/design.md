@@ -617,7 +617,7 @@ Provider-side credentials store only Metadata as above; the platform's own accou
 | Session token | 32 bytes of `crypto/rand` → a base64url opaque string, passed via `Authorization: Bearer <token>` |
 | Server-side storage | the `sessions` table stores only **SHA-256(token)** and `expires_at`; the token itself never lands in the database, so a leaked database cannot be used directly for impersonation |
 | TTL | 30 days; expired or absent → `401 {"error":{"code":"unauthorized",...}}` |
-| Public endpoints | `GET /healthz`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, and public catalog reads (`GET /api/v1/providers[/{id}]`, `GET /api/v1/products[/{id}]`, `GET /api/v1/marketplace/coteries`; FR-2 browsing and Marketplace Browse need no account); every other endpoint is wrapped by the RequireUser middleware |
+| Public endpoints | `GET /healthz`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, the payment-channel webhooks (`POST /api/v1/payments/webhooks/{method}`, `POST /api/v1/marketplace/webhooks/{method}`; the channel signature is their only authentication, so they carry no session — D24), and public catalog reads (`GET /api/v1/providers[/{id}]`, `GET /api/v1/products[/{id}]`, `GET /api/v1/marketplace/coteries`; FR-2 browsing and Marketplace Browse need no account); every other endpoint is wrapped by the RequireUser middleware |
 
 ### 6.2 Secret Management
 

@@ -62,7 +62,10 @@ docker compose -f deployments/docker-compose.yml up -d --build
 部署细节(配置项、平台管理员、升级)见[文档站](https://cuihairu.github.io/coterie/zh/deployment)。
 
 除 `GET /healthz`、`POST /api/v1/auth/register`、
-`POST /api/v1/auth/login` 以及目录类的公开读接口(`GET /api/v1/providers`、
+`POST /api/v1/auth/login`、两个支付渠道 webhook
+(`POST /api/v1/payments/webhooks/{method}` 与
+`POST /api/v1/marketplace/webhooks/{method}` — 渠道签名即唯一
+鉴权,不挂会话)以及目录类的公开读接口(`GET /api/v1/providers`、
 `GET /api/v1/products`、`GET /api/v1/marketplace/coteries`)外,所有路由都需要
 `Authorization: Bearer *** (token 在注册/登录时签发,
 有效期为 30 天)。目录写接口另需平台管理员角色:provider/product
