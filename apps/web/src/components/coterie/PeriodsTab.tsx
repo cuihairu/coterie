@@ -28,11 +28,11 @@ export function PeriodsTab({
   })
   const [paying, setPaying] = useState<string | null>(null)
   const [payRef, setPayRef] = useState('')
-  // 拆分方式（D9）：均摊 / 按席位 / 按用量 / 按天数比例 / 手动指定。
+  // Split modes (D9): equal / per seat / by usage / prorated by days / fixed.
   const [genMode, setGenMode] = useState<'equal' | 'per_seat' | 'usage' | 'prorated' | 'fixed'>('equal')
   const [fixedShares, setFixedShares] = useState<Record<string, string>>({})
   const members = membersQuery.data?.items ?? []
-  // fixed 模式下留空的成员本期无分摊，至少给出一位成员即可生成。
+  // In fixed mode a blank member has no share this period; one member suffices to generate.
   const fixedReady = Object.values(fixedShares).some((amount) =>
     /^\d+(\.\d{1,2})?$/.test(amount.trim()),
   )
@@ -46,7 +46,7 @@ export function PeriodsTab({
   const [disputeEvidence, setDisputeEvidence] = useState('')
 
   // member_id on a contribution is the member row id; the raise check
-  // and the 争议 button both care about the current user behind it.
+  // and the dispute button both care about the current user behind it.
   const myUserID = getUser()?.id
   const userIDOf = new Map(
     (membersQuery.data?.items ?? []).map((m) => [m.id, m.user_id]),

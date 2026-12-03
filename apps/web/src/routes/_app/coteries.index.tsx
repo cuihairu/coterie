@@ -70,7 +70,7 @@ function CoteriesPage() {
 }
 
 // JoinByToken redeems an invitation token — the receiving end of the
-// Owner's 邀请成员 action on the circle detail page.
+// Owner's invite-member action on the circle detail page.
 function JoinByToken() {
   const router = useRouter()
   const qc = useQueryClient()

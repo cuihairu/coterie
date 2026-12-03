@@ -180,7 +180,7 @@ func TestCoterieCreationAndLifecycle(t *testing.T) {
 
 // TestCoterieListScopedToMembers pins the contract behind GET /coteries:
 // the list only contains the caller's own circles, never the whole
-// table (docs/api.md: 自己参与的圈).
+// table (docs/api.md: circles the caller belongs to).
 func TestCoterieListScopedToMembers(t *testing.T) {
 	db := testsupport.NewDB(t)
 	srv := testsupport.NewServer(t, db)

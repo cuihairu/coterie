@@ -15,8 +15,9 @@ type Status = 'open' | 'resolved' | 'dismissed'
 const REPORTS_PAGE_SIZE = 20
 
 function AdminPage() {
-  // 客户端角色守卫：非管理员直接给无权限提示，不挂载两个查询组件，
-  // 避免对普通用户真实发出 /admin/* 请求并制造 403 控制台噪声。
+  // Client-side role guard: non-admins get a no-permission notice and the
+  // query components stay unmounted, so ordinary users never fire real
+  // /admin/* requests and fill the console with 403 noise.
   const isAdmin = getUser()?.role === 'admin'
   if (!isAdmin) {
     return (

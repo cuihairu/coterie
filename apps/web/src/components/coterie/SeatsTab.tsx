@@ -20,8 +20,8 @@ export function SeatsTab({
   const [memberID, setMemberID] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const [editLabel, setEditLabel] = useState('')
-  // 席位计量类型（D4/D23）：quota 配额 / resource 资源，与 used 投影
-  // 共用同一条账本归集管线；普通席位不参与计量。
+  // Seat metering kinds (D4/D23): quota / resource; both share the same
+  // ledger aggregation pipeline as the used projection. Plain seats are unmetered.
   const [editKind, setEditKind] = useState<'none' | 'quota' | 'resource'>('none')
   const [editCapacity, setEditCapacity] = useState('')
   const [editUnit, setEditUnit] = useState('')
